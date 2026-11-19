@@ -171,11 +171,22 @@ export default defineMcpClientConnection({
   approval: jiraApproval,
   auth: {
     credentialOwner: "app",
-    getToken: async () => ({
-      token: await getToken(JIRA_CONNECTOR, {
-        subject: JIRA_OPERATOR_SUBJECT,
-      }),
-    }),
+    getToken: async () => {
+      try {
+        return {
+          token: await getToken(JIRA_CONNECTOR, {
+            subject: JIRA_OPERATOR_SUBJECT,
+          }),
+        };
+      } catch (error) {
+        // Observability: log why the Jira token could not be obtained (never the token itself).
+        const { name, message } = error as Error;
+        console.error(
+          `[jira-connection] getToken failed for ${JIRA_CONNECTOR}: ${name}: ${String(message).slice(0, 300)}`
+        );
+        throw error;
+      }
+    },
   },
   description: `Jira on udaykiranmandava.atlassian.net: search tickets with JQL, read a ticket and its comments, edit its labels, comment on it, and move it through its workflow. Writes are limited to bookkeeping (labels, new comments, status) on the ${JIRA_PROJECT_KEY} project.`,
   instanceKey: "jira-operator",
