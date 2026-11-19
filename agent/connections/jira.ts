@@ -1,4 +1,4 @@
-import { getToken } from "@vercel/connect";
+import { getToken, startAuthorization } from "@vercel/connect";
 import { defineMcpClientConnection } from "eve/connections";
 import type { ApprovalContext, ApprovalStatus } from "eve/tools/approval";
 import { writePolicy } from "../lib/github/approval.js";
@@ -184,6 +184,24 @@ export default defineMcpClientConnection({
         console.error(
           `[jira-connection] getToken failed for ${JIRA_CONNECTOR}: ${name}: ${String(message).slice(0, 300)}`
         );
+        // Connect keeps user grants per environment. When this environment has none yet, log a
+        // one-time consent link so an operator can authorize it (the link carries no credentials).
+        if (name === "UserAuthorizationRequiredError") {
+          try {
+            const { url } = await startAuthorization(
+              JIRA_CONNECTOR,
+              { subject: JIRA_OPERATOR_SUBJECT },
+              { callbackUrl: "https://jira-sf-factory.vercel.app/" }
+            );
+            console.error(
+              `[jira-connection] authorize ${JIRA_OPERATOR_SUBJECT.id} for environment ${process.env.VERCEL_ENV ?? "unknown"}: ${url}`
+            );
+          } catch (authError) {
+            console.error(
+              `[jira-connection] could not start authorization: ${String((authError as Error).message).slice(0, 300)}`
+            );
+          }
+        }
         throw error;
       }
     },
